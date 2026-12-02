@@ -202,11 +202,12 @@ if(CAT)$("ttl").textContent=CAT;
 let acts=null,counts={},items=[],cur=0,curId="",timer=null,teams=[],stories=[];
 const STORY_DAYS=Math.max(7,+Q.get("story")||90); // 成果花絮：活動後幾天內輪播
 const STORY_MAX=6;
+const BOARD="https://hsh1120201-dev.github.io/board/"; // 成果花絮 QR 連到公告欄對應那篇（含照片、影片、活動照片連結）
 /* 進駐團隊活動：公告欄後台「團隊活動」類型（第一張照片當海報、相關連結當報名 QR） */
 const photo=u=>{const m=/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([\w-]{20,})/.exec(u||"");return m?"https://lh3.googleusercontent.com/d/"+m[1]+"=w1600":u};
 const ytId=u=>{const m=/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|live\/|embed\/))([\w-]{11})/.exec(u||"");return m?m[1]:""};
 const toStory=p=>{const vids=(p.youtube||[]).map(ytId).filter(Boolean);const pics=(p.photos||[]).map(photo);if(!pics.length&&vids[0])pics.push("https://i.ytimg.com/vi/"+vids[0]+"/hqdefault.jpg");
-  return{id:"s_"+p.id,status:"story",title:p.title,date:p.date,description:p.body,pics,vid:vids[0]||"",base:p.base,pinned:p.pinned,image:pics[0]||""}};
+  return{id:"s_"+p.id,pid:p.id,status:"story",title:p.title,date:p.date,description:p.body,pics,vid:vids[0]||"",base:p.base,pinned:p.pinned,image:pics[0]||""}};
 const toTeam=p=>({id:"p_"+p.id,status:"team",title:p.title,date:p.date,time:p.time,location:p.location,description:p.body,image:p.photos&&p.photos[0]?photo(p.photos[0]):"",team:p.team,link:p.link,base:p.base});
 
 /* 要上電視的活動：報名中（今天以後或未定日期）在前，依日期近到遠；回饋中（結束 14 天內）在後 */
@@ -281,7 +282,7 @@ function slideTeam(a){
 function slideStory(a){
   const st=$("stage"), pics=a.pics.slice(0,4);
   st.classList.remove("noimg");st.classList.add("story");
-  const qr=a.vid?`<div class="qr story">${qrSvg("https://youtu.be/"+a.vid)}<b>掃碼看活動影片</b></div>`:"";
+  const qr=a.pid?`<div class="qr story">${qrSvg(BOARD+"#p-"+encodeURIComponent(a.pid))}<b>掃碼看活動花絮</b></div>`:a.vid?`<div class="qr story">${qrSvg("https://youtu.be/"+a.vid)}<b>掃碼看活動影片</b></div>`:"";
   st.innerHTML=`<div class="collage n${pics.length}">${pics.map((u,i)=>`<div class="c${i}" style="background-image:url('${esc(u)}')"></div>`).join("")}</div>`+
     `<div class="info fade"><div class="tags"><span class="pill p-story">成果花絮</span>${a.base&&a.base!=="兩基地"?`<span class="pill p-cat">${esc(a.base)}基地</span>`:""}</div>`+
     `<h2 class="title${a.title.length>22?" long":""}">${esc(a.title)}</h2>`+
