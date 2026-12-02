@@ -34,7 +34,7 @@
 (function () {
   "use strict";
   var $ = U.$, esc = U.esc;
-  var S = { token: "", acts: [], regs: [], fbs: [], mails: [], templates: [], quota: null, sender: "", off: {}, counts: {}, loaded: false, tab: "acts", pick: "", busy: false };
+  var S = { token: "", acts: [], regs: [], fbs: [], mails: [], templates: [], contacts: [], poff: {}, pf: "是", pq: "", mode: "reg", nAct: "", quota: null, sender: "", off: {}, counts: {}, loaded: false, tab: "acts", pick: "", busy: false };
   try { S.token = sessionStorage.getItem("must-admin") || ""; S.email = sessionStorage.getItem("must-admin-email") || ""; } catch (e) {}
   S.cfg = null; // 登入方式（Google 或密碼），向後端問一次
 
@@ -84,7 +84,7 @@
       return '<span class="cnt" title="' + esc(m.subject) + '">' + (ok ? "✓ " : "✗ ") + esc(m.kind) + " " + esc(U.ftime(m.sentAt).slice(5)) + (ok ? "" : "（失敗）") + "</span>";
     }).join("<br>");
   }
-  var TAGS = ["姓名", "課程", "日期", "月日", "時間", "地點", "問卷連結", "活動圖片"];
+  var TAGS = ["姓名", "課程", "日期", "月日", "時間", "地點", "問卷連結", "報名連結", "活動圖片"];
   var WD = ["日", "一", "二", "三", "四", "五", "六"];
   function cDate(d, short) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || "");
@@ -93,19 +93,75 @@
     return short ? md : m[1] + "年" + md;
   }
   function fillMail(text, a, r) {
-    var map = { "姓名": r.name, "課程": a.title, "日期": cDate(a.date), "月日": cDate(a.date, true), "時間": a.time, "地點": a.location, "問卷連結": fbLink(a.id),
+    a = a || {};
+    var map = { "姓名": r.name, "課程": a.title, "日期": cDate(a.date), "月日": cDate(a.date, true), "時間": a.time, "地點": a.location,
+      "問卷連結": a.id && S.mode !== "notice" ? fbLink(a.id) : "", "報名連結": a.id ? actLink(a.id) : "",
       "活動圖片": a.image ? "![" + String(a.title || "活動圖片").replace(/[\[\]]/g, "") + "](" + a.image + ")" : "" };
-    return String(text || "").replace(/\{(姓名|課程|日期|月日|時間|地點|問卷連結|活動圖片)\}/g, function (_, k) { return map[k] || ""; });
+    return String(text || "").replace(/\{(姓名|課程|日期|月日|時間|地點|問卷連結|報名連結|活動圖片)\}/g, function (_, k) { return map[k] || ""; });
+  }
+  /* ---------- 學員通知名單 ---------- */
+  var NOTICE_FOOTER = "\n\n-\n您收到這封信，是因為您報名新竹社會創新基地課程時，勾選了願意收到活動通知。如不想再收到，請直接回覆這封信告訴我們「取消通知」。";
+  var CONSENT_TXT = { "是": "願意", "否": "不要", "未詢問": "未詢問" };
+  function peopleList() {
+    var q = (S.pq || "").trim().toLowerCase(), f = S.pf || "是";
+    return S.contacts.filter(function (c) {
+      if (f !== "all" && c.consent !== f) return false;
+      return !q || [c.name, c.phone, c.contact, c.courses].join(" ").toLowerCase().indexOf(q) >= 0;
+    }).sort(function (a, b) { return (b.lastAt || "") < (a.lastAt || "") ? -1 : 1; });
+  }
+  function noticeTo() {
+    return peopleList().filter(function (c) { return c.consent === "是" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.contact) && !S.poff[c.id]; });
+  }
+  function peopleRows(list) {
+    var rows = [["姓名", "電話號碼", "Gmail", "性別", "年齡區間", "願意收到活動通知", "報名過幾堂", "報名過的課程", "第一次報名", "最近一次報名"]];
+    list.forEach(function (c) { rows.push([c.name, c.phone, c.contact, c.gender, c.age, c.consent, c.count, String(c.courses || "").split("\n").join("、"), U.ftime(c.firstAt), U.ftime(c.lastAt)]); });
+    return rows;
+  }
+  function peopleView() {
+    var all = S.contacts, n = { "是": 0, "否": 0, "未詢問": 0 };
+    all.forEach(function (c) { if (n[c.consent] != null) n[c.consent]++; });
+    var list = peopleList(), to = noticeTo(), f = S.pf || "是";
+    var h = '<div class="panel" style="margin-bottom:12px"><p style="margin:0 0 6px"><strong>曾經報名的學員共 ' + all.length + ' 人</strong>（以電話號碼算一人）：願意收到通知 ' + n["是"] + " 人、不要 " + n["否"] + " 人、未詢問 " + n["未詢問"] + " 人</p>" +
+      '<p class="note">學員報名時勾選「願意收到基地活動通知」才會列為「願意」，只有這些人能收到活動通知信。「未詢問」是加入勾選前的舊報名，依個資法不寄行銷通知。' +
+      "學員回信說不要再收，按該列的「改成不要」即可。名單也存在試算表「學員名單」工作表。</p></div>" +
+      '<div class="row" style="margin-bottom:12px;align-items:flex-end">' +
+      '<label class="f" for="p-f" style="margin:0"><span>顯示</span><select id="p-f">' +
+      [["是", "願意收到通知"], ["否", "不要通知"], ["未詢問", "未詢問（舊資料）"], ["all", "全部"]].map(function (o) { return '<option value="' + o[0] + '"' + (f === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label>" +
+      '<label class="f" for="p-q" style="margin:0;flex:1 1 200px"><span>搜尋（姓名、電話、Gmail、課程）</span><input type="search" id="p-q" value="' + esc(S.pq || "") + '"></label></div>' +
+      '<div class="row" style="margin-bottom:12px">' +
+      '<button class="btn sm" type="button" data-notice' + (to.length ? "" : " disabled") + ">寄活動通知給勾選的人（" + to.length + "）</button>" +
+      '<button class="btn ghost sm" type="button" data-pcsv>下載 CSV</button><button class="btn ghost sm" type="button" data-pmails>複製勾選者 Email</button>' +
+      '<button class="btn ghost sm" type="button" data-prebuild>從報名紀錄整理名單</button><span class="cnt">顯示 ' + list.length + " 人</span></div>";
+    if (!list.length) return h + '<div class="panel"><p class="note">' + (all.length ? "沒有符合條件的學員。" : "名單還是空的。按「從報名紀錄整理名單」把目前的報名紀錄整理進來；之後有人報名會自動加入。") + "</p></div>";
+    var canPick = list.filter(function (c) { return c.consent === "是"; });
+    return h + '<div class="scroll"><table><thead><tr><th>' + (canPick.length ? '<input type="checkbox" id="p-all" aria-label="全選"' + (canPick.every(function (c) { return !S.poff[c.id]; }) ? " checked" : "") + ">" : "") + "</th><th>#</th><th>姓名</th><th>電話號碼</th><th>Gmail</th><th>性別</th><th>年齡區間</th><th>通知意願</th><th>報名過的課程</th><th>最近一次報名</th><th></th></tr></thead><tbody>" +
+      list.map(function (c, i) {
+        var courses = String(c.courses || "").split("\n").filter(Boolean);
+        return "<tr><td>" + (c.consent === "是" ? '<input type="checkbox" data-ppick="' + esc(c.id) + '" aria-label="勾選 ' + esc(c.name) + '"' + (S.poff[c.id] ? "" : " checked") + ">" : "") + "</td><td>" + (i + 1) + "</td><td>" + esc(c.name) + "</td><td>" + esc(c.phone) + "</td><td>" + esc(c.contact) + "</td><td>" + esc(c.gender) + "</td><td>" + esc(c.age) + "</td>" +
+          '<td><span class="pill ' + (c.consent === "是" ? "open" : "closed") + '">' + esc(CONSENT_TXT[c.consent] || c.consent) + "</span></td>" +
+          '<td class="wrapc">' + courses.length + " 堂：" + esc(courses.join("、")) + "</td><td>" + esc(U.ftime(c.lastAt)) + "</td>" +
+          '<td><button class="btn ghost sm" type="button" data-pconsent="' + esc(c.id) + '" data-to="' + (c.consent === "是" ? "否" : "是") + '">' + (c.consent === "是" ? "改成不要" : "改成願意") + "</button></td></tr>";
+      }).join("") + "</tbody></table></div>" +
+      '<p class="note" style="margin-top:10px">' + (S.quota != null ? "今天還能寄 " + S.quota + " 封信。" : "") + "一般 Gmail 帳號一天最多寄約 100 封，人多時請分天寄。</p>";
   }
   function tplOptions() {
     return '<option value="">（選擇範本，會取代下面的主旨和內容）</option>' + S.templates.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + "</option>"; }).join("");
   }
-  function openMail() {
-    var a = actById(S.pick), to = picked(S.pick);
-    if (!a || !to.length) return;
-    var draft = S.draft && S.draft.act === a.id ? S.draft : { subject: "【{課程}】活動通知", body: "{姓名} 您好：\n\n\n\n新竹社會創新基地\n電話｜03-5593142 分機 3529" };
-    U.showDlg(U.head("寄信給報名者") + '<form id="mail-form" class="survey">' +
-      '<div class="f"><span>收件人（' + to.length + " 位）</span><div class=\"fixed\">" + to.map(function (r) { return esc(r.name); }).join("、") + "</div></div>" +
+  function mailAct() { return S.mode === "notice" ? actById(S.nAct) : actById(S.pick); }
+  function mailTo() { return S.mode === "notice" ? noticeTo() : picked(S.pick); }
+  function openMail(mode) {
+    S.mode = mode || "reg";
+    var notice = S.mode === "notice";
+    if (notice && !actById(S.nAct)) S.nAct = (U.sortActs(S.acts).filter(function (x) { return x.status === "open"; })[0] || {}).id || "";
+    var a = mailAct(), to = mailTo(), key = notice ? "notice" : a && a.id;
+    if ((!a && !notice) || !to.length) return;
+    var draft = S.draft && S.draft.act === key ? S.draft : notice
+      ? { subject: "【新竹社會創新基地】{課程} 開放報名", body: "{姓名} 您好：\n\n謝謝您曾經參加基地的課程！新的活動開放報名了，誠摯邀請您一起來：\n\n**{課程}**\n日期｜{日期}\n時間｜{時間}\n地點｜{地點}\n\n[👉 點這裡報名]({報名連結})\n\n{活動圖片}\n\n新竹社會創新基地\n電話｜03-5593142 分機 3529" }
+      : { subject: "【{課程}】活動通知", body: "{姓名} 您好：\n\n\n\n新竹社會創新基地\n電話｜03-5593142 分機 3529" };
+    U.showDlg(U.head(notice ? "寄活動通知給學員" : "寄信給報名者") + '<form id="mail-form" class="survey">' +
+      '<div class="f"><span>收件人（' + to.length + " 位" + (notice ? "，都是報名時勾選願意收到通知的學員" : "") + "）</span><div class=\"fixed\">" + to.map(function (r) { return esc(r.name); }).join("、") + "</div></div>" +
+      (notice ? '<label class="f" for="n-act"><span>要宣傳的活動（{課程}{日期}{報名連結} 等會換成這個活動的資料）</span><select id="n-act"><option value="">（不指定活動）</option>' +
+        U.sortActs(S.acts).map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === S.nAct ? " selected" : "") + ">" + esc(U.dparts(x.date).md + "　" + (x.title || "未命名活動") + (x.status === "open" ? "（報名中）" : "")) + "</option>"; }).join("") + "</select></label>" : "") +
       '<div class="f"><span>信件範本</span><div class="row"><select id="m-tpl" style="flex:1 1 220px">' + tplOptions() + '</select>' +
       '<button class="btn danger sm" type="button" data-deltpl hidden>刪除這個範本</button></div></div>' +
       U.fld("m-subject", "主旨", draft.subject, true, "text", ' maxlength="200"') +
@@ -113,7 +169,8 @@
       '<p class="note" style="margin:-6px 0 0">格式：<code>**粗體**</code>　<code>[顯示文字](網址)</code> 變成連結　<code>![說明](圖片網址)</code> 是圖片　網址會自動變連結　單獨一行 <code>-</code> 是分隔線　可以直接貼上表情符號 😊</p>' +
       '<div class="f"><span>插入代換文字（每個人會換成自己的資料）</span><div class="choices">' +
       TAGS.map(function (t) { return '<button class="btn ghost sm" type="button" data-tag="' + t + '">{' + t + "}</button>"; }).join("") + "</div>" +
-      (actById(S.pick) && actById(S.pick).image ? "" : '<p class="note" style="margin:0">這堂課還沒有上傳海報，{活動圖片} 不會顯示任何東西。</p>') + "</div>" +
+      (a && a.image ? "" : '<p class="note" style="margin:0">' + (a ? "這堂課還沒有上傳海報" : "沒有指定活動") + "，{活動圖片} 不會顯示任何東西。</p>") + "</div>" +
+      (notice ? '<p class="note" style="margin:0 0 12px">信尾會自動加上退訂說明：「您收到這封信，是因為您報名時勾選了願意收到活動通知。如不想再收到，請直接回覆這封信告訴我們「取消通知」。」</p>' : "") +
       '<div class="f"><span>插入圖片（放在游標的位置）</span><div class="row"><label class="btn ghost sm" for="m-file">從電腦選圖片</label>' +
       '<input type="file" id="m-file" accept="image/jpeg,image/png,image/webp" hidden><span id="m-imgmsg" class="cnt"></span></div></div>' +
       '<div class="f"><span>預覽（以「' + esc(to[0].name) + '」為例）</span><div class="mailprev"><b id="m-pv-s"></b><div id="m-pv-b" class="mailbody"></div></div></div>' +
@@ -123,20 +180,21 @@
     mailPreview();
   }
   function mailPreview() {
-    var a = actById(S.pick), r = picked(S.pick)[0];
-    if (!a || !r || !$("m-pv-s")) return;
+    var notice = S.mode === "notice", a = mailAct(), r = mailTo()[0];
+    if ((!a && !notice) || !r || !$("m-pv-s")) return;
     $("m-pv-s").textContent = fillMail($("m-subject").value, a, r);
-    $("m-pv-b").innerHTML = U.mailHtml(fillMail($("m-body").value, a, r));
-    S.draft = { act: a.id, subject: $("m-subject").value, body: $("m-body").value };
+    $("m-pv-b").innerHTML = U.mailHtml(fillMail($("m-body").value, a, r) + (notice ? NOTICE_FOOTER : ""));
+    S.draft = { act: notice ? "notice" : a.id, subject: $("m-subject").value, body: $("m-body").value };
   }
   function sendMail(f) {
-    var to = picked(S.pick), btn = $("m-send");
+    var to = mailTo(), btn = $("m-send"), notice = S.mode === "notice";
     var subject = $("m-subject").value.trim(), body = $("m-body").value;
     if (!subject || !body.trim()) { U.toast("請填寫主旨和內容。"); return; }
     if (btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "確定寄給 " + to.length + " 人？再按一次"; return; }
     if (S.busy) return;
     S.busy = true; btn.disabled = true; btn.textContent = "寄送中，請不要關閉視窗…";
-    call("sendMail", { activityId: S.pick, ids: to.map(function (r) { return r.id; }), subject: subject, body: body, surveyUrl: fbLink(S.pick) })
+    (notice ? call("sendNotice", { activityId: S.nAct || "", ids: to.map(function (r) { return r.id; }), subject: subject, body: body, regUrl: S.nAct ? actLink(S.nAct) : "" })
+      : call("sendMail", { activityId: S.pick, ids: to.map(function (r) { return r.id; }), subject: subject, body: body, surveyUrl: fbLink(S.pick), regUrl: actLink(S.pick) }))
       .then(function (j) {
         S.draft = null; U.closeDlg();
         U.toast("已寄出 " + j.sent + " 封" + (j.failed && j.failed.length ? "，失敗 " + j.failed.length + " 封：" + j.failed.join("、") : "。"));
@@ -520,7 +578,7 @@
   function load() {
     return call("adminData").then(function (j) {
       S.acts = j.activities || []; S.regs = j.registrations || []; S.fbs = j.feedback || [];
-      S.mails = j.mails || []; S.templates = j.templates || []; S.surveyTpls = j.surveyTemplates || []; S.quota = j.mailQuota == null ? null : j.mailQuota; S.sender = j.sender || "";
+      S.mails = j.mails || []; S.contacts = (j.contacts || []).filter(function (c) { return c.phone; }); S.templates = j.templates || []; S.surveyTpls = j.surveyTemplates || []; S.quota = j.mailQuota == null ? null : j.mailQuota; S.sender = j.sender || "";
       S.counts = {}; S.regs.forEach(function (r) { S.counts[r.activityId] = (S.counts[r.activityId] || 0) + 1; });
       S.loaded = true; render();
     });
@@ -528,7 +586,7 @@
   function act(fn, okMsg, reopenMail) {
     if (S.busy) return;
     S.busy = true;
-    fn().then(function () { U.toast(okMsg); U.closeDlg(); return load().then(function () { if (reopenMail) openMail(); }); })
+    fn().then(function () { U.toast(okMsg); U.closeDlg(); return load().then(function () { if (reopenMail) openMail(S.mode); }); })
       .catch(function (e) { if (e.code !== "auth") U.toast(e.message); })
       .then(function () { S.busy = false; });
   }
@@ -557,7 +615,7 @@
       return;
     }
     if (!S.loaded) { el.innerHTML = '<div class="panel"><p class="note">載入中…</p></div>'; return; }
-    var tabs = [["acts", "活動管理"], ["regs", "報名名單"], ["fb", "回饋管理"]];
+    var tabs = [["acts", "活動管理"], ["regs", "報名名單"], ["people", "學員通知名單"], ["fb", "回饋管理"]];
     var h = '<div class="tabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" role="tab" aria-selected="' + (S.tab === t[0]) + '" data-tab="' + t[0] + '">' + t[1] + "</button>"; }).join("") +
       (S.email ? '<span class="cnt" style="margin-left:auto;align-self:center" title="目前登入的帳號">' + esc(S.email) + "</span>" : "") +
       '<button type="button" data-logout' + (S.email ? "" : ' style="margin-left:auto"') + '>登出</button></div>';
@@ -571,6 +629,8 @@
           '<div class="row"><button class="btn ghost sm" type="button" data-edit="' + esc(a.id) + '">編輯</button><button class="btn ghost sm" type="button" data-survey="' + esc(a.id) + '">回饋問卷</button><button class="btn ghost sm" type="button" data-edm="' + esc(a.id) + '">EDM和行銷貼文</button><button class="btn ghost sm" type="button" data-actlink="' + esc(a.id) + '">複製活動頁連結</button><a class="btn ghost sm" href="' + esc(actLink(a.id)) + '" target="_blank" rel="noopener">開啟活動頁</a><button class="btn danger sm" type="button" data-del="' + esc(a.id) + '">刪除</button></div></div>';
       }).join("") : '<div class="panel"><p class="note">還沒有活動。按「新增活動」建立第一個。</p></div>';
       h += "</div>";
+    } else if (S.tab === "people") {
+      h += peopleView();
     } else if (!S.acts.length) {
       h += '<div class="panel"><p class="note">還沒有活動。先到「活動管理」新增。</p></div>';
     } else if (S.tab === "regs") {
@@ -810,7 +870,7 @@
     }
   });
   document.addEventListener("click", function (e) {
-    var t = e.target.closest("[data-close],[data-tab],[data-logout],[data-new],[data-edit],[data-del],[data-rm],[data-csv],[data-copy],[data-fbcsv],[data-fbxlsx],[data-fbxlsxall],[data-fbprint],[data-chartpng],[data-allcharts],[data-copylink],[data-actlink],[data-noimg],[data-mail],[data-tag],[data-savetpl],[data-deltpl],[data-survey],[data-qadd],[data-qmove],[data-qdel],[data-svsave],[data-svreset],[data-svapply],[data-svtpl],[data-svdeltpl],[data-edm],[data-edmview],[data-edmcopy],[data-edmdl],[data-edmreset]");
+    var t = e.target.closest("[data-close],[data-tab],[data-logout],[data-new],[data-edit],[data-del],[data-rm],[data-csv],[data-copy],[data-fbcsv],[data-fbxlsx],[data-fbxlsxall],[data-fbprint],[data-chartpng],[data-allcharts],[data-copylink],[data-actlink],[data-noimg],[data-mail],[data-tag],[data-savetpl],[data-deltpl],[data-survey],[data-qadd],[data-qmove],[data-qdel],[data-svsave],[data-svreset],[data-svapply],[data-svtpl],[data-svdeltpl],[data-edm],[data-edmview],[data-edmcopy],[data-edmdl],[data-edmreset],[data-notice],[data-pcsv],[data-pmails],[data-prebuild],[data-pconsent]");
     if (!t) { if (e.target === $("dlg")) U.closeDlg(); return; }
     var d = t.dataset;
     if (d.close !== undefined) U.closeDlg();
@@ -919,7 +979,23 @@
       mailPreview();
       act(function () { return call("deleteTemplate", { id: tid }); }, "範本已刪除。", true);
     } else if (d.mail !== undefined) {
-      openMail();
+      openMail("reg");
+    } else if (d.notice !== undefined) {
+      openMail("notice");
+    } else if (d.pcsv !== undefined) {
+      download(peopleRows(peopleList()), "學員通知名單-" + new Date().toISOString().slice(0, 10));
+    } else if (d.pmails !== undefined) {
+      var em = noticeTo().map(function (c) { return c.contact; });
+      if (!em.length) { U.toast("沒有勾選到願意收到通知的學員。"); return; }
+      navigator.clipboard.writeText(em.join(", ")).then(function () { U.toast("已複製 " + em.length + " 個 Email。用 Gmail 群發請放在「密件副本」。"); }, function () { U.toast("無法自動複製，請改用下載 CSV。"); });
+    } else if (d.prebuild !== undefined) {
+      if (S.busy) return; S.busy = true; t.disabled = true; t.textContent = "整理中…";
+      call("rebuildContacts").then(function (j) { U.toast("名單已整理，共 " + j.total + " 人（新增 " + j.added + " 人）。"); return load(); })
+        .catch(function (e) { if (e.code !== "auth") U.toast(e.message); t.disabled = false; t.textContent = "從報名紀錄整理名單"; })
+        .then(function () { S.busy = false; });
+    } else if (d.pconsent !== undefined) {
+      if (d.sure !== "1") { d.sure = "1"; t.textContent = "確定" + (d.to === "是" ? "改成願意" : "改成不要") + "？"; return; }
+      act(function () { return call("setConsent", { id: d.pconsent, consent: d.to }); }, "已更新通知意願。");
     } else if (d.tag !== undefined) {
       var ta = $("m-body"), tag = "{" + d.tag + "}", st = ta.selectionStart || 0, en = ta.selectionEnd || 0;
       ta.value = ta.value.slice(0, st) + tag + ta.value.slice(en); ta.focus(); ta.selectionStart = ta.selectionEnd = st + tag.length;
@@ -936,9 +1012,15 @@
       navigator.clipboard.writeText(text).then(function () { U.toast("名單已複製，可直接貼到試算表。"); }, function () { U.toast("無法複製，請改用下載 CSV。"); });
     }
   });
-  document.addEventListener("input", function (e) { if (e.target.id === "m-subject" || e.target.id === "m-body") mailPreview(); else if (e.target.dataset && e.target.dataset.edmf !== undefined) edmRefresh(true); });
+  document.addEventListener("input", function (e) {
+    if (e.target.id === "p-q") { S.pq = e.target.value; var pos = e.target.selectionStart; render(); var q2 = $("p-q"); if (q2) { q2.focus(); try { q2.setSelectionRange(pos, pos); } catch (x) {} } return; }
+    if (e.target.id === "m-subject" || e.target.id === "m-body") mailPreview(); else if (e.target.dataset && e.target.dataset.edmf !== undefined) edmRefresh(true); });
   document.addEventListener("change", function (e) {
     if (e.target.id === "a-pick") { S.pick = e.target.value; render(); }
+    else if (e.target.id === "p-f") { S.pf = e.target.value; render(); }
+    else if (e.target.id === "n-act") { S.nAct = e.target.value; mailPreview(); }
+    else if (e.target.id === "p-all") { var on2 = e.target.checked; peopleList().forEach(function (c) { if (on2) delete S.poff[c.id]; else S.poff[c.id] = true; }); render(); }
+    else if (e.target.dataset && e.target.dataset.ppick) { if (e.target.checked) delete S.poff[e.target.dataset.ppick]; else S.poff[e.target.dataset.ppick] = true; render(); }
     else if (e.target.id === "m-tpl") {
       var tp = S.templates.filter(function (x) { return x.id === e.target.value; })[0];
       var del = document.querySelector("[data-deltpl]"); if (del) { del.hidden = !tp; del.dataset.sure = ""; del.textContent = "刪除這個範本"; }

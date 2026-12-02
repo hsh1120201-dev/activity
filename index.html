@@ -191,8 +191,11 @@
       '<fieldset class="mrow" data-row="r-age"><legend class="f"><span>您的年齡區間： <i>*</i></span></legend><div class="choices free">' + ["18歲以下", "19-25歲", "26-35歲", "36-45歲", "46-55歲", "56歲以上"].map(function (o) { return opt("r-age", o); }).join("") + "</div></fieldset>" +
       '<div class="f"><span>你要報名的課程：</span><div class="fixed">' + esc(a.title || "未命名活動") + "</div></div>" +
       '<label class="f" for="r-note"><span>有什麼想對我們說：</span><textarea id="r-note" maxlength="500"></textarea></label>' +
+      '<label for="r-consent" style="display:flex;gap:10px;align-items:flex-start;margin:4px 0 16px;cursor:pointer;line-height:1.6">' +
+      '<input type="checkbox" id="r-consent" style="width:20px;height:20px;margin-top:2px;flex:none;accent-color:var(--accent)">' +
+      '<span>我願意收到新竹社會創新基地的課程與活動通知（Email）。<br><small class="note">不勾選也能正常報名；之後想停止通知，回信告訴我們即可。</small></span></label>' +
       '<button class="btn" type="submit">送出報名</button>' +
-      '<p class="note">電話與 Gmail 僅做為聯繫用途。</p></form>';
+      '<p class="note">電話與 Gmail 僅做為本次活動聯繫用途；有勾選上方同意的人，才會收到基地之後的活動通知。</p></form>';
     return h + "<hr>" + cancelBox;
   }
 
@@ -291,7 +294,7 @@
         return;
       }
       run(f, "register", { activityId: id, studentId: sid, name: nm, contact: mail, gender: g.value, age: ag.value,
-        note: $("r-note").value.trim() }, "報名成功！", function () { remember(sid); });
+        note: $("r-note").value.trim(), consent: !!($("r-consent") && $("r-consent").checked) }, "報名成功！", function () { remember(sid); });
     } else if (f.id === "cancel-form") {
       run(f, "cancel", { activityId: id, studentId: $("c-sid").value.trim(), name: $("c-name").value.trim() }, "已取消報名。");
     } else if (f.id === "fb-form") {
