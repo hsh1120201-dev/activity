@@ -62,6 +62,9 @@ textarea{min-height:92px;resize:vertical}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;font-size:0.7812rem;font-weight:700;border:1.5px solid currentColor;white-space:nowrap}
 .pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
 .pill.open{color:var(--open)} .pill.feedback{color:var(--fb)} .pill.closed{color:var(--closed)}
+.pill.team{color:#b8460f}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pill.team{color:#f3a679}}
+.pill.team::before{display:none}
 .pill.closed::before{background:transparent;border:1.5px solid currentColor}
 .chip{font-size:0.7812rem;padding:2px 9px;border-radius:999px;background:var(--mark);color:var(--mark-ink);font-weight:700;white-space:nowrap}
 .cnt{font-size:0.8125rem;color:var(--muted);font-variant-numeric:tabular-nums}
