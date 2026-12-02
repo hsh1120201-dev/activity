@@ -192,7 +192,7 @@
     /* 進駐團隊活動另外從公告欄讀（失敗就不顯示，不影響報名） */
     U.api("board").then(function (j) {
       var today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
-      S.teams = (j.posts || []).filter(function (p) { return p.type === "團隊活動" && p.date && (p.endDate || p.date) >= today; }).map(toTeam);
+      S.teams = (j.posts || []).filter(function (p) { return p.type === "團隊活動" && p.public !== false && p.date && (p.endDate || p.date) >= today; }).map(toTeam);
       if (S.teams.length && S.loaded) render();
     }, function () {});
     return U.api("list").then(function (j) { S.acts = j.activities || []; S.counts = j.counts || {}; S.loaded = true; S.error = ""; render(); renderSingle(); },

@@ -352,7 +352,7 @@ async function load(){
     let j=await r.json();
     if(!j.ok&&/不支援/.test(j.error||"")){const r2=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"list"})});j=await r2.json()} // 後端還沒更新
     if(!j.ok)throw new Error(j.error);
-    teams=(j.posts||[]).filter(p=>p.type==="團隊活動").map(toTeam);
+    teams=(j.posts||[]).filter(p=>p.type==="團隊活動"&&p.public!==false).map(toTeam);
     stories=(j.posts||[]).filter(p=>p.type==="成果花絮").map(toStory)
       .sort((a,b)=>(b.pinned-a.pinned)||(b.date||"").localeCompare(a.date||""));
     const oa=acts,oc=counts;
