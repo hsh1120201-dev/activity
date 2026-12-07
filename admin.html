@@ -100,7 +100,7 @@
     return String(text || "").replace(/\{(姓名|課程|日期|月日|時間|地點|問卷連結|報名連結|活動圖片)\}/g, function (_, k) { return map[k] || ""; });
   }
   /* ---------- 學員通知名單 ---------- */
-  var NOTICE_FOOTER = "\n\n-\n您收到這封信，是因為您報名新竹社會創新基地課程時，勾選了願意收到活動通知。如不想再收到，請直接回覆這封信告訴我們「取消通知」。";
+  var NOTICE_FOOTER = "\n\n-\n您收到這封信，是因為您曾參加新竹社會創新基地的活動或課程。如不想再收到，請直接回覆這封信告訴我們「取消通知」。";
   var CONSENT_TXT = { "是": "願意", "否": "不要", "未詢問": "未詢問" };
   function peopleList() {
     var q = (S.pq || "").trim().toLowerCase(), f = S.pf || "是";
@@ -122,7 +122,7 @@
     all.forEach(function (c) { if (n[c.consent] != null) n[c.consent]++; });
     var list = peopleList(), to = noticeTo(), f = S.pf || "是";
     var h = '<div class="panel" style="margin-bottom:12px"><p style="margin:0 0 6px"><strong>曾經報名的學員共 ' + all.length + ' 人</strong>（以電話號碼算一人）：願意收到通知 ' + n["是"] + " 人、不要 " + n["否"] + " 人、未詢問 " + n["未詢問"] + " 人</p>" +
-      '<p class="note">學員報名時勾選「願意收到基地活動通知」才會列為「願意」，只有這些人能收到活動通知信。「未詢問」是加入勾選前的舊報名，依個資法不寄行銷通知。' +
+      '<p class="note">凡是參加過活動的學員都會列為「願意」，會收到活動與課程通知。' +
       "學員回信說不要再收，按該列的「改成不要」即可。名單也存在試算表「學員名單」工作表。</p></div>" +
       '<div class="row" style="margin-bottom:12px;align-items:flex-end">' +
       '<label class="f" for="p-f" style="margin:0"><span>顯示</span><select id="p-f">' +
@@ -159,7 +159,7 @@
       ? { subject: "【新竹社會創新基地】{課程} 開放報名", body: "{姓名} 您好：\n\n謝謝您曾經參加基地的課程！新的活動開放報名了，誠摯邀請您一起來：\n\n**{課程}**\n日期｜{日期}\n時間｜{時間}\n地點｜{地點}\n\n[👉 點這裡報名]({報名連結})\n\n{活動圖片}\n\n新竹社會創新基地\n電話｜03-5593142 分機 3529" }
       : { subject: "【{課程}】活動通知", body: "{姓名} 您好：\n\n\n\n新竹社會創新基地\n電話｜03-5593142 分機 3529" };
     U.showDlg(U.head(notice ? "寄活動通知給學員" : "寄信給報名者") + '<form id="mail-form" class="survey">' +
-      '<div class="f"><span>收件人（' + to.length + " 位" + (notice ? "，都是報名時勾選願意收到通知的學員" : "") + "）</span><div class=\"fixed\">" + to.map(function (r) { return esc(r.name); }).join("、") + "</div></div>" +
+      '<div class="f"><span>收件人（' + to.length + " 位" + (notice ? "，都是通知名單上「願意」的學員" : "") + "）</span><div class=\"fixed\">" + to.map(function (r) { return esc(r.name); }).join("、") + "</div></div>" +
       (notice ? '<label class="f" for="n-act"><span>要宣傳的活動（{課程}{日期}{報名連結} 等會換成這個活動的資料）</span><select id="n-act"><option value="">（不指定活動）</option>' +
         U.sortActs(S.acts).map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === S.nAct ? " selected" : "") + ">" + esc(U.dparts(x.date).md + "　" + (x.title || "未命名活動") + (x.status === "open" ? "（報名中）" : "")) + "</option>"; }).join("") + "</select></label>" : "") +
       '<div class="f"><span>信件範本</span><div class="row"><select id="m-tpl" style="flex:1 1 220px">' + tplOptions() + '</select>' +
@@ -170,11 +170,12 @@
       '<div class="f"><span>插入代換文字（每個人會換成自己的資料）</span><div class="choices">' +
       TAGS.map(function (t) { return '<button class="btn ghost sm" type="button" data-tag="' + t + '">{' + t + "}</button>"; }).join("") + "</div>" +
       (a && a.image ? "" : '<p class="note" style="margin:0">' + (a ? "這堂課還沒有上傳海報" : "沒有指定活動") + "，{活動圖片} 不會顯示任何東西。</p>") + "</div>" +
-      (notice ? '<p class="note" style="margin:0 0 12px">信尾會自動加上退訂說明：「您收到這封信，是因為您報名時勾選了願意收到活動通知。如不想再收到，請直接回覆這封信告訴我們「取消通知」。」</p>' : "") +
+      (notice ? '<p class="note" style="margin:0 0 12px">信尾會自動加上退訂說明：「您收到這封信，是因為您曾參加新竹社會創新基地的活動或課程。如不想再收到，請直接回覆這封信告訴我們「取消通知」。」</p>' : "") +
       '<div class="f"><span>插入圖片（放在游標的位置）</span><div class="row"><label class="btn ghost sm" for="m-file">從電腦選圖片</label>' +
       '<input type="file" id="m-file" accept="image/jpeg,image/png,image/webp" hidden><span id="m-imgmsg" class="cnt"></span></div></div>' +
       '<div class="f"><span>預覽（以「' + esc(to[0].name) + '」為例）</span><div class="mailprev"><b id="m-pv-s"></b><div id="m-pv-b" class="mailbody"></div></div></div>' +
       '<p class="note">寄件人：' + esc(S.sender || "新竹社會創新基地") + "（從部署 Apps Script 的 Gmail 帳號寄出）" + (S.quota != null ? "。今天還能寄 " + S.quota + " 封。" : "") + "</p>" +
+      '<p class="note">🔒 每位收件人各寄一封、只寫他自己的信箱，學員看不到彼此的信箱（效果等同密件副本）。</p>' +
       '<div class="row"><input type="text" id="m-tplname" maxlength="40" placeholder="範本名稱，例如：課前提醒" aria-label="範本名稱" style="flex:1 1 200px"><button class="btn ghost sm" type="button" data-savetpl>把目前內容存成範本</button></div>' +
       '<div class="row"><button class="btn" type="submit" id="m-send">寄出 ' + to.length + ' 封信</button><button class="btn ghost" type="button" data-close>取消</button></div></form>');
     mailPreview();
