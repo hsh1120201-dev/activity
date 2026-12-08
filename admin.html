@@ -94,7 +94,7 @@
   }
   function fillMail(text, a, r) {
     a = a || {};
-    var map = { "姓名": r.name, "課程": a.title, "日期": cDate(a.date), "月日": cDate(a.date, true), "時間": a.time, "地點": a.location,
+    var map = { "姓名": S.bcc !== false ? "各位朋友" : r.name, "課程": a.title, "日期": cDate(a.date), "月日": cDate(a.date, true), "時間": a.time, "地點": a.location,
       "問卷連結": a.id && S.mode !== "notice" ? fbLink(a.id) : "", "報名連結": a.id ? actLink(a.id) : "",
       "活動圖片": a.image ? "![" + String(a.title || "活動圖片").replace(/[\[\]]/g, "") + "](" + a.image + ")" : "" };
     return String(text || "").replace(/\{(姓名|課程|日期|月日|時間|地點|問卷連結|報名連結|活動圖片)\}/g, function (_, k) { return map[k] || ""; });
@@ -173,16 +173,20 @@
       (notice ? '<p class="note" style="margin:0 0 12px">信尾會自動加上退訂說明：「您收到這封信，是因為您曾參加新竹社會創新基地的活動或課程。如不想再收到，請直接回覆這封信告訴我們「取消通知」。」</p>' : "") +
       '<div class="f"><span>插入圖片（放在游標的位置）</span><div class="row"><label class="btn ghost sm" for="m-file">從電腦選圖片</label>' +
       '<input type="file" id="m-file" accept="image/jpeg,image/png,image/webp" hidden><span id="m-imgmsg" class="cnt"></span></div></div>' +
-      '<div class="f"><span>預覽（以「' + esc(to[0].name) + '」為例）</span><div class="mailprev"><b id="m-pv-s"></b><div id="m-pv-b" class="mailbody"></div></div></div>' +
+      '<div class="f"><span id="m-pv-who">預覽</span><div class="mailprev"><b id="m-pv-s"></b><div id="m-pv-b" class="mailbody"></div></div></div>' +
       '<p class="note">寄件人：' + esc(S.sender || "新竹社會創新基地") + "（從部署 Apps Script 的 Gmail 帳號寄出）" + (S.quota != null ? "。今天還能寄 " + S.quota + " 封。" : "") + "</p>" +
-      '<p class="note">🔒 每位收件人各寄一封、只寫他自己的信箱，學員看不到彼此的信箱（效果等同密件副本）。</p>' +
+      '<div class="f"><span>寄送方式</span><div class="choices" style="flex-direction:column;align-items:flex-start">' +
+        '<label><input type="radio" name="m-way" value="bcc"' + (S.bcc !== false ? " checked" : "") + '> 🔒 寄一封信，學員全部放密件副本（看不到彼此信箱；{姓名} 會寫成「各位朋友」）</label>' +
+        '<label><input type="radio" name="m-way" value="one"' + (S.bcc === false ? " checked" : "") + '> 一人一封（{姓名} 換成每個人自己的名字）</label></div>' +
+        '<p class="note" style="margin:4px 0 0">密件寄法：收件人欄是基地自己的信箱，超過 49 人會自動分成幾封寄。</p></div>' +
       '<div class="row"><input type="text" id="m-tplname" maxlength="40" placeholder="範本名稱，例如：課前提醒" aria-label="範本名稱" style="flex:1 1 200px"><button class="btn ghost sm" type="button" data-savetpl>把目前內容存成範本</button></div>' +
-      '<div class="row"><button class="btn" type="submit" id="m-send">寄出 ' + to.length + ' 封信</button><button class="btn ghost" type="button" data-close>取消</button></div></form>');
+      '<div class="row"><button class="btn" type="submit" id="m-send">寄給 ' + to.length + ' 人</button><button class="btn ghost" type="button" data-close>取消</button></div></form>');
     mailPreview();
   }
   function mailPreview() {
     var notice = S.mode === "notice", a = mailAct(), r = mailTo()[0];
     if ((!a && !notice) || !r || !$("m-pv-s")) return;
+    $("m-pv-who").textContent = S.bcc !== false ? "預覽（密件副本，所有人收到同一封）" : "預覽（以「" + r.name + "」為例）";
     $("m-pv-s").textContent = fillMail($("m-subject").value, a, r);
     $("m-pv-b").innerHTML = U.mailHtml(fillMail($("m-body").value, a, r) + (notice ? NOTICE_FOOTER : ""));
     S.draft = { act: notice ? "notice" : a.id, subject: $("m-subject").value, body: $("m-body").value };
@@ -194,15 +198,15 @@
     if (btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "確定寄給 " + to.length + " 人？再按一次"; return; }
     if (S.busy) return;
     S.busy = true; btn.disabled = true; btn.textContent = "寄送中，請不要關閉視窗…";
-    (notice ? call("sendNotice", { activityId: S.nAct || "", ids: to.map(function (r) { return r.id; }), subject: subject, body: body, regUrl: S.nAct ? actLink(S.nAct) : "" })
-      : call("sendMail", { activityId: S.pick, ids: to.map(function (r) { return r.id; }), subject: subject, body: body, surveyUrl: fbLink(S.pick), regUrl: actLink(S.pick) }))
+    (notice ? call("sendNotice", { activityId: S.nAct || "", ids: to.map(function (r) { return r.id; }), subject: subject, body: body, bcc: S.bcc !== false, regUrl: S.nAct ? actLink(S.nAct) : "" })
+      : call("sendMail", { activityId: S.pick, ids: to.map(function (r) { return r.id; }), subject: subject, body: body, bcc: S.bcc !== false, surveyUrl: fbLink(S.pick), regUrl: actLink(S.pick) }))
       .then(function (j) {
         S.draft = null; U.closeDlg();
-        U.toast("已寄出 " + j.sent + " 封" + (j.failed && j.failed.length ? "，失敗 " + j.failed.length + " 封：" + j.failed.join("、") : "。"));
+        U.toast((S.bcc !== false ? "已用密件副本寄給 " + j.sent + " 人" : "已寄出 " + j.sent + " 封") + (j.failed && j.failed.length ? "，失敗 " + j.failed.length + " 封：" + j.failed.join("、") : "。"));
         return load();
       }, function (e) {
         if (e.code !== "auth") U.toast(e.message);
-        btn.disabled = false; btn.dataset.sure = ""; btn.textContent = "寄出 " + to.length + " 封信";
+        btn.disabled = false; btn.dataset.sure = ""; btn.textContent = "寄給 " + to.length + " 人";
       }).then(function () { S.busy = false; });
   }
   /* ---------- 回饋問卷編輯器 ---------- */
@@ -1020,6 +1024,7 @@
     if (e.target.id === "a-pick") { S.pick = e.target.value; render(); }
     else if (e.target.id === "p-f") { S.pf = e.target.value; render(); }
     else if (e.target.id === "n-act") { S.nAct = e.target.value; mailPreview(); }
+    else if (e.target.name === "m-way") { S.bcc = e.target.value === "bcc"; mailPreview(); }
     else if (e.target.id === "p-all") { var on2 = e.target.checked; peopleList().forEach(function (c) { if (on2) delete S.poff[c.id]; else S.poff[c.id] = true; }); render(); }
     else if (e.target.dataset && e.target.dataset.ppick) { if (e.target.checked) delete S.poff[e.target.dataset.ppick]; else S.poff[e.target.dataset.ppick] = true; render(); }
     else if (e.target.id === "m-tpl") {
